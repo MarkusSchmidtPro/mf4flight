@@ -1,7 +1,8 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show visibleForOverriding;
 import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app_events/app_event.dart';
 import '../enums.dart';
@@ -26,48 +27,68 @@ abstract class ViewModel extends ChangeNotifier with ViewModelFeedbackMixin {
   ViewModel() : super() {
     logger = Logger("$runtimeType[$instanceID]");
     logger.finest(">CreateInstance() $state");
-    triggerInitAsync();
+    runInitAsync();
   }
 
-  /// Initial async fetch/setup logic.
-  ///
-  /// This is triggerd once and automatically when a new instance is created.
-  ///
-  @protected
+  /// The async initialization logic implemented in the inheriting class.
+  @visibleForOverriding
   Future<void> initAsync() async {}
 
 
-  /// [initAsync] with listener notification!
-  Future<void> reload() async {
-    await initAsync();
+  /// Trigger the asynchronous loading process [initAsync],
+  /// and update the [state] of the view model accordingly.
+  /// Finally, safely call [notifyListeners].
+  ///
+  /// [state] becomes [ViewModelState.loading] until [initAsync] will have completed.
+  /// Once initialization has been completed [state] becomes [ViewModelState.ready],
+  /// and, provided the state is not become [ViewModelState.disposed] while initialization was
+  /// running, [notifyListeners] is called.
+  ///
+  /// [runInitAsync] is called automatically when a new view-model instance is created.
+  // void startInitAsync(  ) {
+  //   state = ViewModelState.loading;
+  //   initAsync().then((_) {
+  //     // This may happen, when the async loader completes
+  //     // after the view model's widgets has been disposed. For example,
+  //     // on scrolling lists, a list widget might be disposed while
+  //     // the view model is still laoding. THIS IS OK!
+  //     if (state == ViewModelState.disposed) {
+  //       logger.warning("DataLoader.asyncCompletion after dispose($instanceID)");
+  //       return;
+  //     }
+  //
+  //     state = ViewModelState.ready;
+  //     // Notification is not required - not even allowed - on reload
+  //     // because re-load is executed in a Widget's build.
+  //     notifyListeners();
+  //   });
+  // }
+  Future<void> runInitAsync() async {
+    state = ViewModelState.loading;
+    // do not notfyListeners()
+    try {
+      await initAsync();
+    } catch (e, st) {
+      if (state == ViewModelState.disposed) return;
+      logger.severe("initAsync failed ($instanceID)", e, st);
+      //state = ViewModelState.error; // if you have such a state
+      notifyListeners();
+      return;
+    }
+
+    // This may happen when the loader completes after the view model's
+    // widgets have been disposed. THIS IS OK!
+    if (state == ViewModelState.disposed) {
+      logger.warning("DataLoader.asyncCompletion after dispose($instanceID)");
+      // no notify if current view has been disposed!!
+      return;
+    }
+
+    state = ViewModelState.ready;
     notifyListeners();
   }
 
-  /// Trigger the asynchronous initialization process [initAsync],
-  /// and update the [state] of the view model accordingly.
-  ///
-  /// [state] becomes [ViewModelState.loading] until [initAsync] will have completed.
-  /// Then [state] becomes [ViewModelState.ready]. Once initialization has been
-  /// completed [notifyListeners] is called.
-  void triggerInitAsync({bool initialLoad = true}) {
 
-    state = ViewModelState.loading;
-    initAsync().then((_) {
-      if (state == ViewModelState.disposed) {
-        // This may happen, when the async loader completes
-        // after the view model's widgets has been disposed. For example,
-        // on scrolling lists, a list widget might be disposed while
-        // the view model is still laoding. THIS IS OK!
-        logger.warning("DataLoader.asyncCompletion after dispose($instanceID)");
-        return;
-      }
-
-      state = ViewModelState.ready;
-      // Notification is not required - not even allowed - on reload
-      // because re-load is executed in a Widget's build.
-      notifyListeners();
-    });
-  }
 
 
   // region ViewModel State
@@ -122,7 +143,7 @@ abstract class ViewModel extends ChangeNotifier with ViewModelFeedbackMixin {
 /// Represents a command to navigate to another [targetView]
 class NavigateCommand extends Command {
   NavigateCommand({required StatelessWidget targetView, VisualState state = VisualState.enabled})
-    : super(() async => await showView(targetView), state: state);
+      : super(() async => await showView(targetView), state: state);
 }
 
 /// Navigate to a widget view directly.
