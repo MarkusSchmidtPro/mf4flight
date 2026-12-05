@@ -24,6 +24,8 @@ mixin ViewModelFeedbackMixin {
     messenger
         .showSnackBar(
           SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.all(16),
             content: TextWithCountdown(text: message, countValue: commitDelay),
             action: rollbackAction,
             duration: Duration(seconds: commitDelay),
